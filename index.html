@@ -2168,6 +2168,10 @@ function renderGiftVisual(gift, extraClass = "") {
   <script>
 (() => {
   const STORAGE_KEY = "larpgrader_roblox_v2";
+  const SUPABASE_URL = "https://sqtehmytdoyihthzfptn.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_yOqZ2apLYBtEuyYhsElcTw__9DUyH-3";
+
+  let cloudConnected = false;
 
   let state = loadState();
   let activeUserKey =
@@ -2510,6 +2514,190 @@ function renderGiftVisual(gift, extraClass = "") {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
+  // --- Supabase Cloud Sync ---
+  function sbHeaders(extra = {}) {
+    const h = {
+      apikey: SUPABASE_KEY,
+      "Content-Type": "application/json",
+      ...extra
+    };
+    if (SUPABASE_KEY.startsWith("eyJ")) {
+      h.Authorization = "Bearer " + SUPABASE_KEY;
+    }
+    return h;
+  }
+
+  async function sbReq(path, method = "GET", body = null, extra = {}) {
+    const opts = { method, headers: sbHeaders(extra) };
+    if (body !== null) opts.body = JSON.stringify(body);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, opts);
+    if (!res.ok) throw new Error(`SB ${res.status}`);
+    const txt = await res.text();
+    return txt ? JSON.parse(txt) : null;
+  }
+
+  function accountToRow(key, a) {
+    return {
+      username_key: key.toLowerCase(),
+      username: a.username,
+      password: a.password,
+      role: a.role || "user",
+      country: a.country || "",
+      balance_stars: Math.round(Number(a.balance?.stars || 0)),
+      balance_gems: Number(a.balance?.gems || 0),
+      inventory: a.inventory || [],
+      spin_count: a.spinCount || 0,
+      hidden_factor: a.hiddenFactor ?? null,
+      avatar_nft: a.avatarNft ?? null,
+      sig: a.sig || ""
+    };
+  }
+
+  function rowToAccount(r) {
+    return {
+      username: r.username,
+      password: r.password,
+      role: r.role || "user",
+      country: r.country || "",
+      balance: { stars: Number(r.balance_stars || 0), gems: Number(r.balance_gems || 0) },
+      inventory: Array.isArray(r.inventory) ? r.inventory : [],
+      spinCount: Number(r.spin_count || 0),
+      hiddenFactor: r.hidden_factor,
+      avatarNft: r.avatar_nft,
+      sig: r.sig || ""
+    };
+  }
+
+  function orderToRow(o) {
+    return {
+      id: o.id,
+      account_key: o.accountKey,
+      roblox_nick: o.robloxNick,
+      type: o.type,
+      gift_id: o.giftId,
+      qty: Number(o.qty || 1),
+      cost_stars: Number(o.costStars || 0),
+      status: o.status || "pending",
+      messages: Array.isArray(o.messages) ? o.messages : []
+    };
+  }
+
+  function rowToOrder(r) {
+    return {
+      id: r.id,
+      accountKey: r.account_key,
+      robloxNick: r.roblox_nick,
+      type: r.type,
+      giftId: r.gift_id,
+      qty: Number(r.qty || 1),
+      costStars: Number(r.cost_stars || 0),
+      status: r.status || "pending",
+      messages: Array.isArray(r.messages) ? r.messages : []
+    };
+  }
+
+  async function cloudPushAccount(key) {
+    const a = state.accounts[key?.toLowerCase()];
+    if (!a) return;
+    try {
+      await sbReq("lg_accounts", "POST", accountToRow(key, a), {
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      });
+    } catch (e) {
+      console.warn("cloudPushAccount:", e);
+    }
+  }
+
+  async function cloudDeleteAccount(key) {
+    try {
+      await sbReq(`lg_accounts?username_key=eq.${encodeURIComponent(key.toLowerCase())}`, "DELETE");
+    } catch (e) {
+      console.warn("cloudDeleteAccount:", e);
+    }
+  }
+
+  async function cloudPushOrder(o) {
+    if (!o) return;
+    try {
+      await sbReq("lg_orders", "POST", orderToRow(o), {
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      });
+    } catch (e) {
+      console.warn("cloudPushOrder:", e);
+    }
+  }
+
+  async function cloudPushSettings() {
+    try {
+      await sbReq(
+        "lg_settings",
+        "POST",
+        {
+          id: "main",
+          gifts: state.gifts,
+          win_modifier: state.winModifier,
+          hidden_factor: state.hiddenFactor,
+          chance_mode: state.chanceMode,
+          admin_pass: state.adminPass
+        },
+        { Prefer: "resolution=merge-duplicates,return=minimal" }
+      );
+    } catch (e) {
+      console.warn("cloudPushSettings:", e);
+    }
+  }
+
+  async function cloudSyncAll() {
+    try {
+      const [settingsRows, accRows, ordRows] = await Promise.all([
+        sbReq("lg_settings?id=eq.main&select=*"),
+        sbReq("lg_accounts?select=*"),
+        sbReq("lg_orders?select=*&order=created_at.asc")
+      ]);
+      cloudConnected = true;
+
+      if (Array.isArray(settingsRows) && settingsRows.length > 0) {
+        const s = settingsRows[0];
+        if (Array.isArray(s.gifts) && s.gifts.length > 0) state.gifts = s.gifts;
+        if (typeof s.win_modifier === "number") state.winModifier = s.win_modifier;
+        if (typeof s.hidden_factor === "number") state.hiddenFactor = s.hidden_factor;
+        if (s.chance_mode) state.chanceMode = s.chance_mode;
+        if (s.admin_pass) state.adminPass = s.admin_pass;
+      } else {
+        cloudPushSettings();
+      }
+
+      if (Array.isArray(accRows) && accRows.length > 0) {
+        const nextAccs = {};
+        accRows.forEach((r) => {
+          nextAccs[r.username_key] = rowToAccount(r);
+        });
+        if (!nextAccs.admin && state.accounts.admin) {
+          nextAccs.admin = state.accounts.admin;
+          cloudPushAccount("admin");
+        }
+        state.accounts = nextAccs;
+      } else if (state.accounts.admin) {
+        cloudPushAccount("admin");
+      }
+
+      if (Array.isArray(ordRows)) {
+        state.orders = ordRows.map(rowToOrder);
+      }
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+      if (!el.ordersModal.classList.contains("hidden")) renderOrdersModal();
+      if (!el.chatModal.classList.contains("hidden")) renderChatMessages();
+      if (!el.adminModal.classList.contains("hidden") && adminUnlocked) {
+        renderAdminOrders();
+        renderAdminPlayers();
+      }
+    } catch (e) {
+      console.warn("Supabase sync pending:", e.message);
+    }
+  }
+
   function getCurrentAccount() {
     if (!activeUserKey) return null;
     return state.accounts[activeUserKey.toLowerCase()] || null;
@@ -2809,6 +2997,7 @@ function renderGiftVisual(gift, extraClass = "") {
     }
     signAccount(acc);
     saveState();
+    cloudPushAccount(activeUserKey);
     playResultSound(isWin);
 
     if (isWin) {
@@ -3184,6 +3373,7 @@ function renderGiftVisual(gift, extraClass = "") {
         spinCount: 0
       };
       signAccount(state.accounts[key]);
+      cloudPushAccount(key);
       fetchRealCountry();
       switchAccount(key, el.authRemember.checked);
       el.authModal.classList.add("hidden");
@@ -3372,6 +3562,7 @@ function renderGiftVisual(gift, extraClass = "") {
     });
     el.chatInput.value = "";
     saveState();
+    cloudPushOrder(ord);
     renderChatMessages();
     renderOrdersModal();
     if (adminUnlocked) renderAdminOrders();
@@ -3813,6 +4004,7 @@ function renderGiftVisual(gift, extraClass = "") {
         qty,
         status: "pending"
       });
+      cloudPushOrder(state.orders[state.orders.length - 1]);
       el.orderMsg.textContent = `✓ Заявка отправлена админу! Передайте подарок в Roblox с ника ${nick}.`;
     } else if (orderMode === "buy") {
       const giftId = el.orderGiftSelect.value;
@@ -3835,6 +4027,7 @@ function renderGiftVisual(gift, extraClass = "") {
         costStars: totalStars,
         status: "pending"
       });
+      cloudPushOrder(state.orders[state.orders.length - 1]);
       el.orderMsg.textContent = `✓ Запрос на покупку (${formatNumber(totalStars)} ★) отправлен админу! Проверяйте актуальность цены.`;
     } else {
       const uid = el.orderGiftSelect.value;
@@ -3854,10 +4047,12 @@ function renderGiftVisual(gift, extraClass = "") {
         qty: 1,
         status: "pending"
       });
+      cloudPushOrder(state.orders[state.orders.length - 1]);
       el.orderMsg.textContent = `✓ Заявка на вывод для ника ${nick} отправлена админу!`;
     }
     signAccount(acc);
     saveState();
+    cloudPushAccount(activeUserKey);
     renderOrdersModal();
     renderAll();
   });
@@ -3910,6 +4105,8 @@ function renderGiftVisual(gift, extraClass = "") {
     }
     signAccount(targetAcc);
     saveState();
+    cloudPushOrder(ord);
+    cloudPushAccount(ord.accountKey || ord.robloxNick);
     renderAdminOrders();
     renderAll();
   });
@@ -3923,6 +4120,7 @@ function renderGiftVisual(gift, extraClass = "") {
     const raw = inp.value.trim();
     a.hiddenFactor = raw === "" ? null : Math.max(0, Math.min(200, Math.round(Number(raw) || 0)));
     saveState();
+    cloudPushAccount(key);
   });
 
   el.adminPlayersTbody.addEventListener("click", (e) => {
@@ -3941,6 +4139,7 @@ function renderGiftVisual(gift, extraClass = "") {
       if (state.rememberedUser === key) state.rememberedUser = null;
       if (activeUserKey === key) activeUserKey = null;
       saveState();
+      cloudDeleteAccount(key);
       renderAdminPlayers();
       renderGiveSection();
       renderAll();
@@ -3952,7 +4151,9 @@ function renderGiftVisual(gift, extraClass = "") {
     const a = state.accounts[key];
     if (!a || key === "admin") return;
     a.role = a.role === "admin" ? "user" : "admin";
+    signAccount(a);
     saveState();
+    cloudPushAccount(key);
     renderAdminPlayers();
     renderAll();
   });
@@ -4017,6 +4218,7 @@ function renderGiftVisual(gift, extraClass = "") {
     a.inventory = a.inventory.filter((x) => x.uid !== del.dataset.inspDel);
     signAccount(a);
     saveState();
+    cloudPushAccount(activeInspectKey);
     openInspectModal(activeInspectKey);
     renderAdminPlayers();
     renderAll();
@@ -4043,6 +4245,7 @@ function renderGiftVisual(gift, extraClass = "") {
     }
     signAccount(targetAcc);
     saveState();
+    cloudPushAccount(targetAcc.username);
     renderGiveSection();
     renderAll();
     el.giveStatus.textContent = `✓ Выдано ${qty}× ${gift.name} игроку ${targetAcc.username}!`;
@@ -4056,6 +4259,7 @@ function renderGiftVisual(gift, extraClass = "") {
     targetAcc.balance.stars += amt;
     signAccount(targetAcc);
     saveState();
+    cloudPushAccount(targetAcc.username);
     renderGiveSection();
     renderAll();
     el.giveStatus.textContent = `✓ Выдано +${formatNumber(amt)} ★ игроку ${targetAcc.username}!`;
@@ -4069,6 +4273,7 @@ function renderGiftVisual(gift, extraClass = "") {
     targetAcc.balance.gems += amt;
     signAccount(targetAcc);
     saveState();
+    cloudPushAccount(targetAcc.username);
     renderGiveSection();
     renderAll();
     el.giveStatus.textContent = `✓ Выдано +${formatNumber(amt)} 💎 игроку ${targetAcc.username}!`;
@@ -4078,23 +4283,25 @@ function renderGiftVisual(gift, extraClass = "") {
     state.chanceMode = el.adminChanceMode.value;
     if (state.chanceMode === "ratio") {
       setWinModifier(95);
+      cloudPushSettings();
       return;
     }
     saveState();
+    cloudPushSettings();
     renderAll();
   });
 
-  el.adminWinPct.addEventListener("input", () => setWinModifier(el.adminWinPct.value));
-  el.adminWinRange.addEventListener("input", () => setWinModifier(el.adminWinRange.value));
-  el.adminLosePct.addEventListener("input", () => setWinModifier(100 - (Number(el.adminLosePct.value) || 0)));
+  el.adminWinPct.addEventListener("input", () => { setWinModifier(el.adminWinPct.value); cloudPushSettings(); });
+  el.adminWinRange.addEventListener("input", () => { setWinModifier(el.adminWinRange.value); cloudPushSettings(); });
+  el.adminLosePct.addEventListener("input", () => { setWinModifier(100 - (Number(el.adminLosePct.value) || 0)); cloudPushSettings(); });
   document.querySelectorAll(".wl-preset").forEach((btn) => {
-    btn.addEventListener("click", () => setWinModifier(btn.dataset.win));
+    btn.addEventListener("click", () => { setWinModifier(btn.dataset.win); cloudPushSettings(); });
   });
 
-  el.adminHiddenFactor.addEventListener("input", () => setHiddenFactor(el.adminHiddenFactor.value));
-  el.adminHiddenRange.addEventListener("input", () => setHiddenFactor(el.adminHiddenRange.value));
+  el.adminHiddenFactor.addEventListener("input", () => { setHiddenFactor(el.adminHiddenFactor.value); cloudPushSettings(); });
+  el.adminHiddenRange.addEventListener("input", () => { setHiddenFactor(el.adminHiddenRange.value); cloudPushSettings(); });
   document.querySelectorAll(".hf-preset").forEach((btn) => {
-    btn.addEventListener("click", () => setHiddenFactor(btn.dataset.hf));
+    btn.addEventListener("click", () => { setHiddenFactor(btn.dataset.hf); cloudPushSettings(); });
   });
 
   el.adminTableBody.addEventListener("input", (e) => {
@@ -4108,6 +4315,7 @@ function renderGiftVisual(gift, extraClass = "") {
     g.price = Math.max(1, Number(tr.querySelector(".adm-price").value) || 1);
     g.currency = tr.querySelector(".adm-curr").value;
     saveState();
+    cloudPushSettings();
     renderAll();
   });
 
@@ -4246,6 +4454,7 @@ function renderGiftVisual(gift, extraClass = "") {
     }
     signAccount(acc);
     saveState();
+    cloudPushAccount(activeUserKey);
     renderAll();
     el.exchangeModal.classList.add("hidden");
   });
@@ -4266,6 +4475,10 @@ function renderGiftVisual(gift, extraClass = "") {
 
   renderAll();
   fetchRealCountry();
+  cloudSyncAll();
+  setInterval(() => {
+    if (!isSpinning) cloudSyncAll();
+  }, 4000);
   if (!activeUserKey) {
     openAuthModal("login");
   }
