@@ -1507,6 +1507,25 @@ button, .file-label {
   border-radius: 6px;
 }
 
+.stock-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.stock-badge.zero {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+
 .hidden {
   display: none !important;
 }
@@ -2039,6 +2058,16 @@ button, .file-label {
           </div>
         </div>
 
+        <div class="admin-settings-row" style="flex-wrap:wrap;gap:10px;">
+          <label class="remember-row" style="margin-right:auto;">
+            <input type="checkbox" id="admin-hide-out" />
+            <span>🙈 Скрывать подарки, которых нет в наличии (0 шт.)</span>
+          </label>
+          <button type="button" id="btn-stock-zero" class="btn-dark-sm" title="Поставить всем 0 шт.">Обнулить все (0)</button>
+          <button type="button" id="btn-stock-inf" class="btn-dark-sm" title="Сделать все безлимитными">Все ∞</button>
+          <button type="button" id="btn-show-all-gifts" class="btn-dark-sm">👁️ Показать все</button>
+        </div>
+
         <div class="admin-settings-row">
           <label>
             Новый пароль:
@@ -2051,11 +2080,12 @@ button, .file-label {
           <table class="admin-table">
             <thead>
               <tr>
-                <th>Активен</th>
+                <th>Виден</th>
                 <th>Иконка</th>
                 <th>Название</th>
                 <th>Цена</th>
                 <th>Валюта</th>
+                <th>В наличии (шт.)</th>
                 <th></th>
               </tr>
             </thead>
@@ -2396,6 +2426,10 @@ function renderGiftVisual(gift, extraClass = "") {
     adminHiddenFactor: document.getElementById("admin-hidden-factor"),
     adminHiddenRange: document.getElementById("admin-hidden-range"),
     hiddenChancePreview: document.getElementById("hidden-chance-preview"),
+    adminHideOut: document.getElementById("admin-hide-out"),
+    btnStockZero: document.getElementById("btn-stock-zero"),
+    btnStockInf: document.getElementById("btn-stock-inf"),
+    btnShowAllGifts: document.getElementById("btn-show-all-gifts"),
     adminTableBody: document.getElementById("admin-table-body"),
     btnAddGift: document.getElementById("btn-add-gift"),
     btnResetDefaults: document.getElementById("btn-reset-defaults"),
@@ -2509,6 +2543,7 @@ function renderGiftVisual(gift, extraClass = "") {
       winModifier: 95,
       hiddenFactor: 100,
       chanceMode: "ratio",
+      hideOutOfStock: false,
       displayCurrency: "stars",
       adminPass: "admin"
     };
@@ -2641,7 +2676,7 @@ function renderGiftVisual(gift, extraClass = "") {
           gifts: state.gifts,
           win_modifier: state.winModifier,
           hidden_factor: state.hiddenFactor,
-          chance_mode: state.chanceMode,
+          chance_mode: `${state.chanceMode || "ratio"}${state.hideOutOfStock ? ":hide" : ""}`,
           admin_pass: state.adminPass
         },
         { Prefer: "resolution=merge-duplicates,return=minimal" }
@@ -2665,7 +2700,11 @@ function renderGiftVisual(gift, extraClass = "") {
         if (Array.isArray(s.gifts) && s.gifts.length > 0) state.gifts = s.gifts;
         if (typeof s.win_modifier === "number") state.winModifier = s.win_modifier;
         if (typeof s.hidden_factor === "number") state.hiddenFactor = s.hidden_factor;
-        if (s.chance_mode) state.chanceMode = s.chance_mode;
+        if (s.chance_mode) {
+          const [cm, hideFlag] = String(s.chance_mode).split(":");
+          state.chanceMode = cm || "ratio";
+          state.hideOutOfStock = hideFlag === "hide";
+        }
         if (s.admin_pass) state.adminPass = s.admin_pass;
       } else {
         cloudPushSettings();
@@ -2713,6 +2752,19 @@ function renderGiftVisual(gift, extraClass = "") {
   function getCurrentAccount() {
     if (!activeUserKey) return null;
     return state.accounts[activeUserKey.toLowerCase()] || null;
+  }
+
+  function isGiftVisible(g) {
+    if (!g || g.enabled === false) return false;
+    if (state.hideOutOfStock && g.stock !== null && g.stock !== undefined && Number(g.stock) <= 0) {
+      return false;
+    }
+    return true;
+  }
+
+  function isGiftInStock(g) {
+    if (!g) return false;
+    return g.stock === null || g.stock === undefined || Number(g.stock) > 0;
   }
 
   function getGiftById(id) {
@@ -3006,6 +3058,10 @@ function renderGiftVisual(gift, extraClass = "") {
           src: "upgrade"
         });
       }
+      if (target.stock !== null && target.stock !== undefined) {
+        target.stock = Math.max(0, Number(target.stock) - qty);
+        cloudPushSettings();
+      }
     }
     signAccount(acc);
     saveState();
@@ -3276,7 +3332,7 @@ function renderGiftVisual(gift, extraClass = "") {
     const query = el.searchInput.value.trim().toLowerCase();
     const sortMode = el.sortSelect.value;
 
-    let list = state.gifts.filter((g) => g.enabled !== false && g.name.toLowerCase().includes(query));
+    let list = state.gifts.filter((g) => isGiftVisible(g) && g.name.toLowerCase().includes(query));
     list.sort((a, b) => {
       if (sortMode === "price-asc") return getEffectiveStars(a) - getEffectiveStars(b);
       if (sortMode === "price-desc") return getEffectiveStars(b) - getEffectiveStars(a);
@@ -3286,12 +3342,18 @@ function renderGiftVisual(gift, extraClass = "") {
     el.catalogGrid.innerHTML = list
       .map((g) => {
         const isSel = g.id === targetGiftId;
+        const hasStockNum = g.stock !== null && g.stock !== undefined;
+        const inStock = isGiftInStock(g);
+        const stockHtml = hasStockNum
+          ? `<span class="stock-badge ${inStock ? "" : "zero"}">${inStock ? g.stock + " шт." : "Нет (0)"}</span>`
+          : "";
         return `
-          <div class="item-card ${isSel ? "selected" : ""}" data-target-id="${g.id}">
+          <div class="item-card ${isSel ? "selected" : ""}" data-target-id="${g.id}" style="opacity:${inStock ? 1 : 0.5}">
+            ${stockHtml}
             ${renderGiftVisual(g)}
             <div class="item-name">${escapeHtml(g.name)}</div>
             ${formatPriceHtml(g)}
-            <button type="button" class="cat-buy-btn" data-buy-id="${g.id}">🛒 Купить</button>
+            ${inStock ? `<button type="button" class="cat-buy-btn" data-buy-id="${g.id}">🛒 Купить</button>` : `<span class="muted-sm">Нет в наличии</span>`}
             ${isAdmin ? `<button type="button" class="cat-add-btn" data-add-self-id="${g.id}">+ Себе</button>` : ""}
           </div>
         `;
@@ -3416,7 +3478,7 @@ function renderGiftVisual(gift, extraClass = "") {
         orderMode === "buy" ? "Какой подарок хотите купить за ★ звёзды:" : "Какой подарок закидываете из Roblox:";
       el.orderQtyWrap.classList.remove("hidden");
       el.orderGiftSelect.innerHTML = state.gifts
-        .filter((g) => g.enabled !== false)
+        .filter((g) => isGiftVisible(g) && (orderMode !== "buy" || isGiftInStock(g)))
         .map((g) => {
           const starsPrice = getEffectiveStars(g);
           const priceTxt =
@@ -3711,6 +3773,7 @@ function renderGiftVisual(gift, extraClass = "") {
             <option value="gems" ${g.currency === "gems" ? "selected" : ""}>💎 Кристаллы</option>
           </select>
         </td>
+        <td><input type="number" class="price-inp adm-stock" min="0" placeholder="∞" value="${g.stock !== null && g.stock !== undefined ? g.stock : ""}" style="width:76px;" /></td>
         <td><button class="btn-danger-outline adm-del">✕</button></td>
       </tr>
     `
@@ -4102,6 +4165,13 @@ function renderGiftVisual(gift, extraClass = "") {
             src: ord.type
           });
         }
+        if (ord.type === "buy") {
+          const gObj = getGiftById(ord.giftId);
+          if (gObj && gObj.stock !== null && gObj.stock !== undefined) {
+            gObj.stock = Math.max(0, Number(gObj.stock) - ord.qty);
+            cloudPushSettings();
+          }
+        }
       }
     } else {
       ord.status = "rejected";
@@ -4206,6 +4276,7 @@ function renderGiftVisual(gift, extraClass = "") {
     el.adminHiddenRange.value = hf;
     const sample = Math.min(100, (50 * hf) / 100).toFixed(1);
     el.hiddenChancePreview.textContent = `Пишет 50% → реально ${sample}%`;
+    el.adminHideOut.checked = !!state.hideOutOfStock;
   }
 
   el.closeAdminModal.addEventListener("click", () => el.adminModal.classList.add("hidden"));
@@ -4316,6 +4387,37 @@ function renderGiftVisual(gift, extraClass = "") {
     btn.addEventListener("click", () => { setHiddenFactor(btn.dataset.hf); cloudPushSettings(); });
   });
 
+  el.adminHideOut.addEventListener("change", () => {
+    state.hideOutOfStock = el.adminHideOut.checked;
+    saveState();
+    cloudPushSettings();
+    renderAll();
+  });
+
+  el.btnStockZero.addEventListener("click", () => {
+    state.gifts.forEach((g) => (g.stock = 0));
+    saveState();
+    cloudPushSettings();
+    renderAdminTable();
+    renderAll();
+  });
+
+  el.btnStockInf.addEventListener("click", () => {
+    state.gifts.forEach((g) => (g.stock = null));
+    saveState();
+    cloudPushSettings();
+    renderAdminTable();
+    renderAll();
+  });
+
+  el.btnShowAllGifts.addEventListener("click", () => {
+    state.gifts.forEach((g) => (g.enabled = true));
+    saveState();
+    cloudPushSettings();
+    renderAdminTable();
+    renderAll();
+  });
+
   el.adminTableBody.addEventListener("input", (e) => {
     const tr = e.target.closest("tr");
     if (!tr) return;
@@ -4326,6 +4428,8 @@ function renderGiftVisual(gift, extraClass = "") {
     g.name = tr.querySelector(".adm-name").value.trim() || "Подарок";
     g.price = Math.max(1, Number(tr.querySelector(".adm-price").value) || 1);
     g.currency = tr.querySelector(".adm-curr").value;
+    const stRaw = tr.querySelector(".adm-stock").value.trim();
+    g.stock = stRaw === "" ? null : Math.max(0, Math.floor(Number(stRaw) || 0));
     saveState();
     cloudPushSettings();
     renderAll();
