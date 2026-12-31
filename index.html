@@ -2535,8 +2535,8 @@ function renderGiftVisual(gift, extraClass = "") {
     const opts = { method, headers: sbHeaders(extra) };
     if (body !== null) opts.body = JSON.stringify(body);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, opts);
-    if (!res.ok) throw new Error(`SB ${res.status}`);
     const txt = await res.text();
+    if (!res.ok) throw new Error(`SB ${res.status}: ${txt.slice(0, 90)}`);
     return txt ? JSON.parse(txt) : null;
   }
 
