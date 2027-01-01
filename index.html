@@ -1526,6 +1526,41 @@ button, .file-label {
   color: #fca5a5;
 }
 
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 58vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hist-row {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.82rem;
+  flex-wrap: wrap;
+}
+
+.hist-row.win {
+  border-left: 3px solid #22c55e;
+}
+
+.hist-row.lose {
+  border-left: 3px solid #ef4444;
+}
+
+.hist-time {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
 .hidden {
   display: none !important;
 }
@@ -1582,6 +1617,7 @@ button, .file-label {
         <button id="btn-auth" class="btn-gold-sm">Войти / Рега</button>
         <button id="btn-logout" class="btn-dark-sm hidden" title="Выйти из аккаунта">Выйти</button>
       </div>
+      <button id="btn-history" class="btn-dark-sm" title="История ваших апгрейдов">📜 История</button>
       <button id="btn-orders" class="btn-dark-sm" title="Закинуть NFT из Roblox или вывести подарок">📥 Закинуть / Вывести</button>
       <button id="btn-admin" class="btn-admin hidden">
         ⚙️ Админ <span id="admin-notif-badge" class="notif-badge hidden">0</span>
@@ -1899,6 +1935,21 @@ button, .file-label {
     </div>
   </div>
 
+  <!-- Модалка истории апгрейдов -->
+  <div id="history-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-card picker-card">
+      <div class="admin-header">
+        <div>
+          <h3 id="history-title">📜 История апгрейдов</h3>
+          <p class="admin-sub" id="history-sub">Когда, что ставили, на что крутили и результат</p>
+        </div>
+        <button class="modal-close" id="close-history-modal">✕</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+
   <!-- Модалка проверки инвентаря игрока (Анти-чит) -->
   <div id="inspect-modal" class="modal hidden">
     <div class="modal-backdrop"></div>
@@ -2104,41 +2155,41 @@ const REAL_IMAGES = {"toy-bear":"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABg
 // Важно: весь контент в игре полностью бесплатный!
 
 const DEFAULT_GIFTS = [
-  { id: "ice-cream", name: "Ice Cream", price: 683, currency: "stars", icon: "🍦", color: "#8B5A2B" },
-  { id: "lol-pop", name: "Lol Pop", price: 743, currency: "stars", icon: "🍭", color: "#EC4899" },
+  { id: "winter-bear", name: "Winter Bear", price: 700, currency: "stars", icon: "🐻‍❄️", color: "#EF4444" },
+  { id: "ice-cream", name: "Ice Cream", price: 746, currency: "stars", icon: "🍦", color: "#8B5A2B" },
   { id: "vice-cream", name: "Vice Cream", price: 771, currency: "stars", icon: "🍨", color: "#F59E0B" },
-  { id: "light-sword", name: "Light Sword", price: 780, currency: "stars", icon: "⚔️", color: "#60A5FA" },
-  { id: "fresh-socks", name: "Fresh Socks", price: 796, currency: "stars", icon: "🧦", color: "#64748B" },
-  { id: "winter-wreath", name: "Winter Wreath", price: 871, currency: "stars", icon: "🎄", color: "#22C55E" },
-  { id: "liberty-figure", name: "Liberty Figure", price: 1000, currency: "stars", icon: "🗽", color: "#10B981" },
-  { id: "winter-bear", name: "Winter Bear", price: 1200, currency: "stars", icon: "🐻‍❄️", color: "#EF4444" },
-  { id: "mood-pack", name: "Mood Pack", price: 2350, currency: "stars", icon: "🎒", color: "#4B5563" },
-  { id: "bow-tie", name: "Bow Tie", price: 2383, currency: "stars", icon: "🎀", color: "#3B82F6" },
-  { id: "desk-calendar", name: "Desk Calendar", price: 2499, currency: "stars", icon: "📅", color: "#6366F1" },
-  { id: "jolly-chimp", name: "Jolly Chimp", price: 4800, currency: "stars", icon: "🐒", color: "#F97316" },
-  { id: "bunny-muffin", name: "Bunny Muffin", price: 5000, currency: "stars", icon: "🧁", color: "#F472B6" },
-  { id: "jingle-bells", name: "Jingle Bells", price: 15000, currency: "stars", icon: "🔔", color: "#EAB308" },
-  { id: "sakura-flower", name: "Sakura Flower", price: 23999, currency: "stars", icon: "🌸", color: "#FB7185" },
-  { id: "myth-mask", name: "Myth Mask", price: 24000, currency: "stars", icon: "🎭", color: "#FDE047" },
-  { id: "creamy-bowl", name: "Creamy Bowl", price: 34998, currency: "stars", icon: "🥣", color: "#FBBF24" },
-  { id: "hoarse-horse", name: "Hoarse Horse", price: 55555, currency: "stars", icon: "🐴", color: "#B45309" },
-  { id: "flying-broom", name: "Flying Broom", price: 63333, currency: "stars", icon: "🧹", color: "#84CC16" },
-  { id: "toy-bear", name: "Toy Bear", price: 67670, currency: "stars", icon: "🧸", color: "#F43F5E" },
-  { id: "swiss-watch", name: "Swiss Watch", price: 98500, currency: "stars", icon: "⌚", color: "#16A34A" },
-  { id: "scared-cat", name: "Scared Cat", price: 99000, currency: "stars", icon: "🐈‍⬛", color: "#475569" },
-  { id: "signet-ring", name: "Signet Ring", price: 118999, currency: "stars", icon: "💍", color: "#CA8A04" },
-  { id: "heroic-helmet", name: "Heroic Helmet", price: 200000, currency: "stars", icon: "🪖", color: "#DC2626" },
-  { id: "loot-bag", name: "Loot Bag", price: 210000, currency: "stars", icon: "👜", color: "#EA580C" },
-  { id: "astr-shard", name: "Astral Shard", price: 229000, currency: "stars", icon: "💎", color: "#38BDF8" },
-  { id: "nail-bracelet", name: "Nail Bracelet", price: 350000, currency: "stars", icon: "📿", color: "#F59E0B" },
-  { id: "resistance-dog", name: "Resistance Dog", price: 498888, currency: "stars", icon: "🐕", color: "#334155" },
-  { id: "durovs-cap", name: "Durov's Cap", price: 599999, currency: "stars", icon: "🧢", color: "#1E293B" },
-  { id: "plush-pepe", name: "Plush Pepe", price: 1200000, currency: "stars", icon: "🐸", color: "#22C55E" },
-  { id: "chill-flame", name: "Chill Flame", price: 2, currency: "gems", icon: "🔥", color: "#14B8A6" },
-  { id: "snoop-dogg", name: "Snoop Dogg", price: 3, currency: "gems", icon: "🐶", color: "#D97706" },
-  { id: "ginger-cookie", name: "Ginger Cookie", price: 5, currency: "gems", icon: "🍪", color: "#D97706" },
-  { id: "evil-eye", name: "Evil Eye", price: 6, currency: "gems", icon: "👁️", color: "#EF4444" },
-  { id: "input-key", name: "Input Key", price: 15, currency: "gems", icon: "⌨️", color: "#E11D48" }
+  { id: "winter-wreath", name: "Winter Wreath", price: 800, currency: "stars", icon: "🎄", color: "#22C55E" },
+  { id: "chill-flame", name: "Chill Flame", price: 999, currency: "stars", icon: "🔥", color: "#14B8A6" },
+  { id: "bow-tie", name: "Bow Tie", price: 2500, currency: "stars", icon: "🎀", color: "#3B82F6" },
+  { id: "mood-pack", name: "Mood Pack", price: 2652, currency: "stars", icon: "🎒", color: "#4B5563" },
+  { id: "light-sword", name: "Light Sword", price: 2799, currency: "stars", icon: "⚔️", color: "#60A5FA" },
+  { id: "fresh-socks", name: "Fresh Socks", price: 2800, currency: "stars", icon: "🧦", color: "#64748B" },
+  { id: "ginger-cookie", name: "Ginger Cookie", price: 2888, currency: "stars", icon: "🍪", color: "#D97706" },
+  { id: "liberty-figure", name: "Liberty Figure", price: 3000, currency: "stars", icon: "🗽", color: "#10B981" },
+  { id: "snoop-dogg", name: "Snoop Dogg", price: 3000, currency: "stars", icon: "🐶", color: "#D97706" },
+  { id: "evil-eye", name: "Evil Eye", price: 3068, currency: "stars", icon: "👁️", color: "#EF4444" },
+  { id: "desk-calendar", name: "Desk Calendar", price: 8000, currency: "stars", icon: "📅", color: "#6366F1" },
+  { id: "jolly-chimp", name: "Jolly Chimp", price: 17090, currency: "stars", icon: "🐒", color: "#F97316" },
+  { id: "input-key", name: "Input Key", price: 25000, currency: "stars", icon: "⌨️", color: "#E11D48" },
+  { id: "jingle-bells", name: "Jingle Bells", price: 30000, currency: "stars", icon: "🔔", color: "#EAB308" },
+  { id: "myth-mask", name: "Myth Mask", price: 39999, currency: "stars", icon: "🎭", color: "#FDE047" },
+  { id: "creamy-bowl", name: "Creamy Bowl", price: 44500, currency: "stars", icon: "🥣", color: "#FBBF24" },
+  { id: "flying-broom", name: "Flying Broom", price: 66000, currency: "stars", icon: "🧹", color: "#84CC16" },
+  { id: "hoarse-horse", name: "Hoarse Horse", price: 68999, currency: "stars", icon: "🐴", color: "#B45309" },
+  { id: "toy-bear", name: "Toy Bear", price: 83000, currency: "stars", icon: "🧸", color: "#F43F5E" },
+  { id: "swiss-watch", name: "Swiss Watch", price: 108888, currency: "stars", icon: "⌚", color: "#16A34A" },
+  { id: "signet-ring", name: "Signet Ring", price: 109000, currency: "stars", icon: "💍", color: "#CA8A04" },
+  { id: "scared-cat", name: "Scared Cat", price: 115000, currency: "stars", icon: "🐈‍⬛", color: "#475569" },
+  { id: "astr-shard", name: "Astral Shard", price: 225999, currency: "stars", icon: "💎", color: "#38BDF8" },
+  { id: "heroic-helmet", name: "Heroic Helmet", price: 228000, currency: "stars", icon: "🪖", color: "#DC2626" },
+  { id: "loot-bag", name: "Loot Bag", price: 245555, currency: "stars", icon: "👜", color: "#EA580C" },
+  { id: "nail-bracelet", name: "Nail Bracelet", price: 365999, currency: "stars", icon: "📿", color: "#F59E0B" },
+  { id: "resistance-dog", name: "Resistance Dog", price: 466665, currency: "stars", icon: "🐕", color: "#334155" },
+  { id: "durovs-cap", name: "Durov's Cap", price: 625000, currency: "stars", icon: "🧢", color: "#1E293B" },
+  { id: "plush-pepe", name: "Plush Pepe", price: 1250000, currency: "stars", icon: "🐸", color: "#22C55E" },
+  { id: "lol-pop", name: "Lol Pop", price: 12, currency: "gems", icon: "🍭", color: "#EC4899" },
+  { id: "bunny-muffin", name: "Bunny Muffin", price: 26, currency: "gems", icon: "🧁", color: "#F472B6" },
+  { id: "sakura-flower", name: "Sakura Flower", price: 53, currency: "gems", icon: "🌸", color: "#FB7185" }
 ];
 
 const GEM_TO_STARS_RATE = 500;
@@ -2317,6 +2368,7 @@ function renderGiftVisual(gift, extraClass = "") {
     userNameLabel: document.getElementById("user-name-label"),
     btnAuth: document.getElementById("btn-auth"),
     btnLogout: document.getElementById("btn-logout"),
+    btnHistory: document.getElementById("btn-history"),
     btnOrders: document.getElementById("btn-orders"),
     btnAdmin: document.getElementById("btn-admin"),
     adminNotifBadge: document.getElementById("admin-notif-badge"),
@@ -2346,6 +2398,11 @@ function renderGiftVisual(gift, extraClass = "") {
     inspectSub: document.getElementById("inspect-sub"),
     inspectStatusBanner: document.getElementById("inspect-status-banner"),
     inspectGrid: document.getElementById("inspect-grid"),
+    historyModal: document.getElementById("history-modal"),
+    closeHistoryModal: document.getElementById("close-history-modal"),
+    historyTitle: document.getElementById("history-title"),
+    historySub: document.getElementById("history-sub"),
+    historyList: document.getElementById("history-list"),
     adminPlayersTbody: document.getElementById("admin-players-tbody"),
     // Pick & Avatar Modals
     pickGiftModal: document.getElementById("pick-gift-modal"),
@@ -2520,13 +2577,13 @@ function renderGiftVisual(gift, extraClass = "") {
           }
           if (!Array.isArray(parsed.orders)) parsed.orders = [];
           if (parsed.rememberedUser === undefined) parsed.rememberedUser = null;
-          if (parsed.pricesVersion !== 3) {
+          if (parsed.pricesVersion !== 4) {
             const defMap = new Map(DEFAULT_GIFTS.map((d) => [d.id, d]));
             parsed.gifts = parsed.gifts.map((g) => {
               const d = defMap.get(g.id);
               return d ? { ...g, price: d.price, currency: d.currency } : g;
             });
-            parsed.pricesVersion = 3;
+            parsed.pricesVersion = 4;
             dirtySettings = true;
           }
           return parsed;
@@ -2549,7 +2606,7 @@ function renderGiftVisual(gift, extraClass = "") {
         }
       },
       rememberedUser: null,
-      pricesVersion: 3,
+      pricesVersion: 4,
       orders: [],
       winModifier: 95,
       hiddenFactor: 100,
@@ -2842,6 +2899,21 @@ function renderGiftVisual(gift, extraClass = "") {
   }
 
   function formatDisplayValue(starsVal) {
+    const stakedNames = [];
+    selectedInvIds.forEach((uid) => {
+      const it = acc.inventory.find((x) => x.uid === uid);
+      const gg = it ? getGiftById(it.giftId) : null;
+      if (gg) stakedNames.push(gg.name);
+    });
+    if (usedBalanceAmount > 0) {
+      stakedNames.push(
+        getDisplayCurr() === "gems"
+          ? `${Number(usedBalanceAmount).toFixed(2)} 💎`
+          : `${formatNumber(usedBalanceAmount)} ★`
+      );
+    }
+    const stakeDesc = stakedNames.join(" + ") || "Ставка";
+
     if (getDisplayCurr() === "gems") {
       const gems = starsVal / GEM_TO_STARS_RATE;
       return `${gems >= 10 ? gems.toFixed(1) : gems.toFixed(2)} 💎`;
@@ -3044,6 +3116,21 @@ function renderGiftVisual(gift, extraClass = "") {
     markMutation();
     spinningChance = chance;
 
+    const stakedNames = [];
+    selectedInvIds.forEach((uid) => {
+      const it = acc.inventory.find((x) => x.uid === uid);
+      const gg = it ? getGiftById(it.giftId) : null;
+      if (gg) stakedNames.push(gg.name);
+    });
+    if (usedBalanceAmount > 0) {
+      stakedNames.push(
+        getDisplayCurr() === "gems"
+          ? `${Number(usedBalanceAmount).toFixed(2)} 💎`
+          : `${formatNumber(usedBalanceAmount)} ★`
+      );
+    }
+    const stakeDesc = stakedNames.join(" + ") || "Ставка";
+
     if (getDisplayCurr() === "gems") {
       if (usedBalanceAmount > acc.balance.gems) usedBalanceAmount = acc.balance.gems;
       acc.balance.gems = Number(Math.max(0, acc.balance.gems - usedBalanceAmount).toFixed(2));
@@ -3104,16 +3191,29 @@ function renderGiftVisual(gift, extraClass = "") {
         requestAnimationFrame(animate);
       } else {
         isSpinning = false;
-        finishUpgrade(isWin, target, chance, qty);
+        finishUpgrade(isWin, target, chance, qty, stakeDesc);
       }
     }
 
     requestAnimationFrame(animate);
   }
 
-  function finishUpgrade(isWin, target, chance, qty = 1) {
+  function finishUpgrade(isWin, target, chance, qty = 1, stakeDesc = "Ставка") {
     const acc = getCurrentAccount();
     acc.spinCount += 1;
+    if (!Array.isArray(acc.history)) acc.history = [];
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const timeStr = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    acc.history.unshift({
+      id: "h-" + Date.now(),
+      time: timeStr,
+      stake: stakeDesc,
+      target: qty > 1 ? `${target.name} ×${qty}` : target.name,
+      chance: Number(chance.toFixed(2)),
+      win: isWin
+    });
+    if (acc.history.length > 60) acc.history.length = 60;
     if (isWin) {
       for (let i = 0; i < qty; i++) {
         acc.inventory.push({
@@ -4102,7 +4202,35 @@ function renderGiftVisual(gift, extraClass = "") {
   el.btnAuthSubmit.addEventListener("click", handleAuthSubmit);
   el.authPassword.addEventListener("keydown", (e) => e.key === "Enter" && handleAuthSubmit());
 
+  function openHistoryModal(acc) {
+    if (!acc) return openAuthModal("login");
+    el.historyTitle.textContent = `📜 История апгрейдов: ${acc.username}`;
+    el.historySub.textContent = `Всего игр: ${acc.spinCount || 0} (показаны последние ${Math.min((acc.history || []).length, 60)})`;
+    const list = acc.history || [];
+    if (list.length === 0) {
+      el.historyList.innerHTML = `<p style="color:var(--muted);text-align:center;padding:24px;">История апгрейдов пока пуста.</p>`;
+    } else {
+      el.historyList.innerHTML = list
+        .map(
+          (h) => `
+        <div class="hist-row ${h.win ? "win" : "lose"}">
+          <div>
+            <div><strong>${escapeHtml(h.stake)}</strong> → <strong>${escapeHtml(h.target)}</strong></div>
+            <div class="hist-time">${escapeHtml(h.time)} • Шанс: ${h.chance}%</div>
+          </div>
+          <span class="${h.win ? "order-status-ok" : "order-status-no"}">${h.win ? "✅ Победа" : "❌ Проигрыш"}</span>
+        </div>
+      `
+        )
+        .join("");
+    }
+    el.historyModal.classList.remove("hidden");
+  }
+
   // Заказы (Закинуть NFT / Вывести)
+  el.btnHistory.addEventListener("click", () => openHistoryModal(getCurrentAccount()));
+  el.closeHistoryModal.addEventListener("click", () => el.historyModal.classList.add("hidden"));
+
   el.btnOrders.addEventListener("click", () => {
     if (!getCurrentAccount()) return openAuthModal("login");
     el.orderMsg.textContent = "";
@@ -4651,6 +4779,7 @@ function renderGiftVisual(gift, extraClass = "") {
       el.ordersModal.classList.add("hidden");
       el.chatModal.classList.add("hidden");
       el.inspectModal.classList.add("hidden");
+      el.historyModal.classList.add("hidden");
     });
   });
 
