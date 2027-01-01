@@ -2762,7 +2762,7 @@ function renderGiftVisual(gift, extraClass = "") {
           gifts: state.gifts,
           win_modifier: state.winModifier,
           hidden_factor: state.hiddenFactor,
-          chance_mode: `${state.chanceMode || "ratio"}${state.hideOutOfStock ? ":hide" : ""}`,
+          chance_mode: `${state.chanceMode || "ratio"}${state.hideOutOfStock ? ":hide" : ""}|v4`,
           admin_pass: state.adminPass
         },
         { Prefer: "resolution=merge-duplicates,return=minimal" }
@@ -2800,15 +2800,31 @@ function renderGiftVisual(gift, extraClass = "") {
 
       if (!dirtySettings && Array.isArray(settingsRows) && settingsRows.length > 0) {
         const s = settingsRows[0];
-        if (Array.isArray(s.gifts) && s.gifts.length > 0) state.gifts = s.gifts;
+        const rawCm = String(s.chance_mode || "ratio");
+        const [cmPart, verPart] = rawCm.split("|");
+        const [cm, hideFlag] = cmPart.split(":");
+        state.chanceMode = cm || "ratio";
+        state.hideOutOfStock = hideFlag === "hide";
         if (typeof s.win_modifier === "number") state.winModifier = s.win_modifier;
         if (typeof s.hidden_factor === "number") state.hiddenFactor = s.hidden_factor;
-        if (s.chance_mode) {
-          const [cm, hideFlag] = String(s.chance_mode).split(":");
-          state.chanceMode = cm || "ratio";
-          state.hideOutOfStock = hideFlag === "hide";
-        }
         if (s.admin_pass) state.adminPass = s.admin_pass;
+
+        if (Array.isArray(s.gifts) && s.gifts.length > 0) {
+          if (verPart !== "v4") {
+            // Облако ещё хранит старые цены — обновляем цены до v4, сохраняя наличие и видимость
+            const oldMap = new Map(s.gifts.map((g) => [g.id, g]));
+            state.gifts = DEFAULT_GIFTS.map((d) => {
+              const old = oldMap.get(d.id);
+              return old
+                ? { ...old, price: d.price, currency: d.currency }
+                : { ...d, enabled: true };
+            });
+            state.pricesVersion = 4;
+            cloudPushSettings();
+          } else {
+            state.gifts = s.gifts;
+          }
+        }
       } else if (!dirtySettings) {
         cloudPushSettings();
       }
@@ -4659,6 +4675,7 @@ function renderGiftVisual(gift, extraClass = "") {
     if (!confirm("Сбросить все цены к стандартным?")) return;
     state.gifts = DEFAULT_GIFTS.map((g) => ({ ...g, enabled: true }));
     saveState();
+    cloudPushSettings();
     renderAdminTable();
     renderGiveSection();
     renderAll();
