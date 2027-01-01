@@ -1588,7 +1588,7 @@ button, .file-label {
         <span class="roblox-cube"></span>
         <div>
           <div class="brand-title">larpgrader</div>
-          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.4</div>
+          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.5</div>
         </div>
       </div>
       <span class="free-pill" title="Весь контент в игре полностью бесплатный">
@@ -2661,13 +2661,18 @@ function renderGiftVisual(gift, extraClass = "") {
   }
 
   function rowToAccount(r) {
+    const inv = Array.isArray(r.inventory) ? r.inventory : [];
+    inv.forEach((it, idx) => {
+      if (!it.uid) it.uid = "u-" + idx + "-" + Date.now();
+      else it.uid = String(it.uid);
+    });
     return {
       username: r.username,
       password: r.password,
       role: r.role || "user",
       country: r.country || "",
       balance: { stars: Number(r.balance_stars || 0), gems: Number(r.balance_gems || 0) },
-      inventory: Array.isArray(r.inventory) ? r.inventory : [],
+      inventory: inv,
       spinCount: Number(r.spin_count || 0),
       hiddenFactor: r.hidden_factor,
       avatarNft: r.avatar_nft,
@@ -2962,7 +2967,7 @@ function renderGiftVisual(gift, extraClass = "") {
     if (!acc) return 0;
     let itemsSum = 0;
     selectedInvIds.forEach((uid) => {
-      const invItem = acc.inventory.find((x) => x.uid === uid);
+      const invItem = acc.inventory.find((x) => String(x.uid) === String(uid));
       if (invItem) {
         const g = getGiftById(invItem.giftId);
         if (g) itemsSum += getEffectiveStars(g);
@@ -3387,9 +3392,9 @@ function renderGiftVisual(gift, extraClass = "") {
 
     const selectedItems = Array.from(selectedInvIds)
       .map((uid) => {
-        const item = acc.inventory.find((x) => x.uid === uid);
+        const item = acc.inventory.find((x) => String(x.uid) === String(uid));
         const g = item ? getGiftById(item.giftId) : null;
-        return g ? { uid, gift: g } : null;
+        return g ? { uid: String(uid), gift: g } : null;
       })
       .filter(Boolean);
 
@@ -3497,13 +3502,15 @@ function renderGiftVisual(gift, extraClass = "") {
     const invHtml = acc.inventory
       .slice()
       .reverse()
-      .map((item) => {
+      .map((item, idx) => {
+        if (!item.uid) item.uid = "u-" + idx + "-" + Date.now();
+        const uidStr = String(item.uid);
         const g = getGiftById(item.giftId);
         if (!g) return "";
-        const isSel = selectedInvIds.has(item.uid);
+        const isSel = selectedInvIds.has(uidStr);
         return `
-          <div class="item-card ${isSel ? "selected" : ""}" data-inv-uid="${item.uid}">
-            ${isAdmin ? `<button type="button" class="inv-del-btn" data-del-uid="${item.uid}" title="Удалить из инвентаря">✕</button>` : ""}
+          <div class="item-card ${isSel ? "selected" : ""}" data-inv-uid="${uidStr}">
+            ${isAdmin ? `<button type="button" class="inv-del-btn" data-del-uid="${uidStr}" title="Удалить из инвентаря">✕</button>` : ""}
             ${renderGiftVisual(g)}
             <div class="item-name">${escapeHtml(g.name)}</div>
             ${formatPriceHtml(g)}
