@@ -3489,7 +3489,7 @@ function renderGiftVisual(gift, extraClass = "") {
     }
 
     const isAdmin = acc.role === "admin";
-    el.inventoryGrid.innerHTML = acc.inventory
+    const invHtml = acc.inventory
       .slice()
       .reverse()
       .map((item) => {
@@ -3506,6 +3506,10 @@ function renderGiftVisual(gift, extraClass = "") {
         `;
       })
       .join("");
+    if (el.inventoryGrid._lastHtml !== invHtml) {
+      el.inventoryGrid._lastHtml = invHtml;
+      el.inventoryGrid.innerHTML = invHtml;
+    }
   }
 
   function renderCatalog() {
@@ -3520,7 +3524,7 @@ function renderGiftVisual(gift, extraClass = "") {
       return a.name.localeCompare(b.name);
     });
 
-    el.catalogGrid.innerHTML = list
+    const catHtml = list
       .map((g) => {
         const isSel = g.id === targetGiftId;
         const hasStockNum = g.stock !== null && g.stock !== undefined;
@@ -3540,6 +3544,10 @@ function renderGiftVisual(gift, extraClass = "") {
         `;
       })
       .join("");
+    if (el.catalogGrid._lastHtml !== catHtml) {
+      el.catalogGrid._lastHtml = catHtml;
+      el.catalogGrid.innerHTML = catHtml;
+    }
   }
 
   // --- Регистрация / Вход по нику (без почты) ---
@@ -4050,7 +4058,9 @@ function renderGiftVisual(gift, extraClass = "") {
       const uid = delBtn.dataset.delUid;
       acc.inventory = acc.inventory.filter((x) => x.uid !== uid);
       selectedInvIds.delete(uid);
+      signAccount(acc);
       saveState();
+      cloudPushAccount(activeUserKey);
       renderAll();
       return;
     }
