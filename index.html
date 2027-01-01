@@ -1588,7 +1588,7 @@ button, .file-label {
         <span class="roblox-cube"></span>
         <div>
           <div class="brand-title">larpgrader</div>
-          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.3</div>
+          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.4</div>
         </div>
       </div>
       <span class="free-pill" title="Весь контент в игре полностью бесплатный">
@@ -2785,7 +2785,7 @@ function renderGiftVisual(gift, extraClass = "") {
       const ord = (state.orders || []).find((x) => x.id === oid);
       if (ord) await cloudPushOrder(ord);
     }
-    if (pendingPushes > 0 || isSpinning) return;
+    if (pendingPushes > 0 || isSpinning || dirtyAccounts.size > 0 || dirtyOrders.size > 0 || dirtySettings) return;
 
     isSyncingCloud = true;
     const syncStartedAt = Date.now();
@@ -2832,9 +2832,14 @@ function renderGiftVisual(gift, extraClass = "") {
       if (Array.isArray(accRows) && accRows.length > 0) {
         const nextAccs = {};
         accRows.forEach((r) => {
-          nextAccs[r.username_key] = dirtyAccounts.has(r.username_key) && state.accounts[r.username_key]
-            ? state.accounts[r.username_key]
-            : rowToAccount(r);
+          const prevAcc = state.accounts[r.username_key];
+          if (dirtyAccounts.has(r.username_key) && prevAcc) {
+            nextAccs[r.username_key] = prevAcc;
+          } else {
+            const loaded = rowToAccount(r);
+            if (prevAcc && Array.isArray(prevAcc.history)) loaded.history = prevAcc.history;
+            nextAccs[r.username_key] = loaded;
+          }
         });
         if (!nextAccs.admin && state.accounts.admin) {
           nextAccs.admin = state.accounts.admin;
