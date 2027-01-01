@@ -1588,7 +1588,7 @@ button, .file-label {
         <span class="roblox-cube"></span>
         <div>
           <div class="brand-title">larpgrader</div>
-          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.2</div>
+          <div class="brand-sub">Roblox • НЕ Телеграм • Без фонов • v4.3</div>
         </div>
       </div>
       <span class="free-pill" title="Весь контент в игре полностью бесплатный">
@@ -4090,9 +4090,12 @@ function renderGiftVisual(gift, extraClass = "") {
       if (!acc || acc.role !== "admin") return;
       acc.inventory.push({
         uid: "self-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
-        giftId: addBtn.dataset.addSelfId
+        giftId: addBtn.dataset.addSelfId,
+        src: "admin"
       });
+      signAccount(acc);
       saveState();
+      cloudPushAccount(activeUserKey);
       renderAll();
       return;
     }
@@ -4110,6 +4113,7 @@ function renderGiftVisual(gift, extraClass = "") {
     acc.balance.gems += 5;
     signAccount(acc);
     saveState();
+    cloudPushAccount(activeUserKey);
     renderAll();
   });
 
@@ -4120,7 +4124,9 @@ function renderGiftVisual(gift, extraClass = "") {
     if (confirm("Удалить все предметы из инвентаря?")) {
       acc.inventory = [];
       selectedInvIds.clear();
+      signAccount(acc);
       saveState();
+      cloudPushAccount(activeUserKey);
       renderAll();
     }
   });
@@ -4162,6 +4168,7 @@ function renderGiftVisual(gift, extraClass = "") {
     });
     signAccount(acc);
     saveState();
+    cloudPushAccount(activeUserKey);
     renderAll();
     el.pickGiftModal.classList.add("hidden");
   });
@@ -4194,6 +4201,7 @@ function renderGiftVisual(gift, extraClass = "") {
     const acc = getCurrentAccount();
     acc.avatarNft = card.dataset.avatarId || null;
     saveState();
+    cloudPushAccount(activeUserKey);
     renderAll();
     el.avatarModal.classList.add("hidden");
   });
